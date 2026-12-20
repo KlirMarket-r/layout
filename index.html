@@ -132,6 +132,15 @@ h2{font-size:15px;margin:20px 4px 8px;color:var(--soft);font-weight:700}
 #sheet .g0,#sheet .gx{display:block;width:100%;margin-top:10px;min-height:48px;border-radius:14px;border:0;background:#eef0f7;font-weight:700;font-size:16px}
 #sheet .g0{display:none}
 #sheet.marked .g0{display:block}
+#sheet .sg{display:flex;align-items:center;gap:10px;margin-top:12px;padding:12px 14px;border:1.5px solid #cfd4e0;border-radius:14px;font-size:17px;font-weight:800;cursor:pointer;user-select:none}
+#sheet .sg input{flex:none;width:26px;height:26px;margin:0;accent-color:var(--navy)}
+#sheet .sg.on{border-color:var(--navy);background:#eef0fb;color:var(--navy)}
+#sheet.all .sg{display:none}
+.blk em{display:none;font-style:normal;font-size:10.5px;font-weight:800;border-radius:99px;padding:1px 6px;background:#fff;color:var(--navy);border:1px solid var(--navy);white-space:nowrap}
+.blk em::before{content:"✓ שילוט"}
+.blk.hs em{display:block}
+.it .sgl{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:14px;font-weight:700;color:var(--navy);cursor:pointer}
+.it .sgl input{width:20px;height:20px;margin:0;accent-color:var(--navy)}
 .scanbtn{display:flex;align-items:center;gap:12px;margin-top:10px;border-radius:14px;padding:12px 14px;background:var(--navy);color:#fff}
 .scanbtn svg{flex:none}
 .scanbtn b{display:block;font-size:17px}
@@ -163,6 +172,7 @@ h2{font-size:15px;margin:20px 4px 8px;color:var(--soft);font-weight:700}
 <div id="sheet"><div class="bg"></div><div class="box">
   <div class="sn"></div><div class="sp"></div>
   <div class="two"><button type="button" class="g1">✓ שמתי</button><button type="button" class="g2">חסר</button></div>
+  <label class="sg"><input type="checkbox"> יש שילוט</label>
   <button type="button" class="g0">ביטול הסימון</button>
   <button type="button" class="gx">סגירה</button>
 </div></div>
@@ -222,6 +232,7 @@ function overlay(){
 }
 var OV = overlay();
 function st(id){ return (id in OV) ? OV[id] : (server[id] || 0); }
+function sg(id){ var k = id + '~s'; return (k in OV) ? OV[k] : (server[k] || 0); }   // 1: the product has a sign
 
 // ---------- reading the log (a Google Sheet, through its public query address)
 function gviz(query){
@@ -246,6 +257,10 @@ function applyRow(str){
   body.split(',').forEach(function(pair){
     var j = pair.lastIndexOf(':'); if (j < 0) return;
     var id = pair.slice(0, j), s = +pair.slice(j + 1);
+    if (/~s$/.test(id)) {   // "<row id>~s": 1 the product has a sign (שילוט), 0 it has none (2026-12-20)
+      if (ITEM[id.slice(0, -2)]) { if (s === 1) server[id] = 1; else delete server[id]; }
+      return;
+    }
     if (!ITEM[id]) return;
     if (s === 1 || s === 2) server[id] = s; else delete server[id];
   });
@@ -320,7 +335,8 @@ function esc(s){ return String(s).replace(/[&<>"']/g, function(ch){ return {'&':
 function count(ids){ var d = 0, m = 0; ids.forEach(function(id){ var s = st(id); if (s === 1) d++; else if (s === 2) m++; }); return {n: ids.length, d: d, m: m}; }
 function row(id, sub){
   var it = ITEM[id];
-  return '<div class="it" data-id="' + esc(id) + '" style="--c:' + esc(it.c || '#ccd') + '"><div class="nm"><div class="n">' + esc(it.n) + '</div><div class="lv">' + esc(sub) + '</div></div>' +
+  return '<div class="it" data-id="' + esc(id) + '" style="--c:' + esc(it.c || '#ccd') + '"><div class="nm"><div class="n">' + esc(it.n) + '</div><div class="lv">' + esc(sub) + '</div>' +
+    '<label class="sgl"><input type="checkbox" data-sg="1"> יש שילוט</label></div>' +
     '<div class="bt"><button type="button" class="b1" data-s="1">✓ שמתי</button><button type="button" class="b2" data-s="2">חסר</button></div></div>';
 }
 function tile(key, big, lbl, wide){
@@ -352,7 +368,7 @@ function tint(hex){
 }
 function r2(x){ return Math.round(x * 100) / 100; }
 function block(it, style){
-  return '<button type="button" class="blk" dir="rtl" data-id="' + esc(it.id) + '" style="' + style + '--t:' + tint(it.c) + ';--c:' + esc(it.c || '#99a') + '"><i></i><span>' + esc(it.n) + '</span></button>';
+  return '<button type="button" class="blk" dir="rtl" data-id="' + esc(it.id) + '" style="' + style + '--t:' + tint(it.c) + ';--c:' + esc(it.c || '#99a') + '"><i></i><span>' + esc(it.n) + '</span><em></em></button>';
 }
 var LR = '<div class="lr" dir="ltr"><span dir="rtl">שמאל ←</span><em dir="rtl">כך רואים את המדף כשעומדים מולו</em><span dir="rtl">→ ימין</span></div>';
 function places(p){
@@ -654,7 +670,12 @@ function paint(){
     if (want !== missingShown) missing();
   }
   var els = app.querySelectorAll('[data-id]'), i;   // the rows of the lists and the blocks of the pictures
-  for (i = 0; i < els.length; i++) { var s = st(els[i].dataset.id); els[i].classList.toggle('ok', s === 1); els[i].classList.toggle('miss', s === 2); }
+  for (i = 0; i < els.length; i++) {
+    var s = st(els[i].dataset.id), hs = sg(els[i].dataset.id) === 1, cb = els[i].querySelector('input[data-sg]');
+    els[i].classList.toggle('ok', s === 1); els[i].classList.toggle('miss', s === 2); els[i].classList.toggle('hs', hs);
+    if (cb) cb.checked = hs;
+  }
+  if (sheetId && sheet.classList.contains('on')) { var on = sg(sheetId) === 1; sheet.querySelector('.sg input').checked = on; sheet.querySelector('.sg').classList.toggle('on', on); }
   var tiles = app.querySelectorAll('[data-g]');
   for (i = 0; i < tiles.length; i++) {
     var g = GROUP[tiles[i].dataset.g]; if (!g) continue;
@@ -697,6 +718,9 @@ function openSheet(id){
   sheet.querySelector('.g2').style.display = '';
   sheet.querySelector('.g2').classList.toggle('on', s === 2);
   sheet.classList.toggle('marked', s !== 0);
+  var on = sg(id) === 1;
+  sheet.querySelector('.sg input').checked = on; sheet.querySelector('.sg').classList.toggle('on', on);
+  sheet.classList.remove('all');
   sheet.classList.add('on');
 }
 function openAll(pid){
@@ -707,6 +731,7 @@ function openAll(pid){
   sheet.querySelector('.g1').classList.remove('on');
   sheet.querySelector('.g2').style.display = 'none';
   sheet.classList.remove('marked');
+  sheet.classList.add('all');
   sheet.classList.add('on');
 }
 function closeSheet(){ sheet.classList.remove('on'); }
@@ -734,6 +759,17 @@ app.addEventListener('click', function(e){
     var sc = b.closest('.shelfpic').querySelector('.scroll'), t = sc.querySelector('.pp[data-pi="' + b.dataset.go + '"]');
     if (t) sc.scrollTo({left: t.offsetLeft, behavior: 'smooth'});
   }
+});
+// the small box "יש שילוט": in the window of a product, and in the rows of the tents, of "מה חסר" and of the scan
+sheet.addEventListener('change', function(e){
+  if (!sheetId || !e.target.closest('.sg')) return;
+  sheet.querySelector('.sg').classList.toggle('on', e.target.checked);
+  mark(sheetId + '~s', e.target.checked ? 1 : 0);
+});
+app.addEventListener('change', function(e){
+  if (!e.target.dataset || !e.target.dataset.sg) return;
+  var it = e.target.closest('[data-id]'); if (!it) return;
+  mark(it.dataset.id + '~s', e.target.checked ? 1 : 0);
 });
 app.addEventListener('submit', function(e){   // the barcode typed by hand
   if (e.target.id !== 'scanform') return;
